@@ -1,0 +1,1877 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SynthLabeler - Synthetic Data Annotation Tool</title>
+    
+    
+    
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --bg-primary: #1a1a1a;
+            --bg-secondary: #2a2a2a;
+            --bg-tertiary: #3a3a3a;
+            --text-primary: #e0e0e0;
+            --text-secondary: #a0a0a0;
+            --accent: #4a9eff;
+            --success: #4caf50;
+            --border: #404040;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: var(--bg-secondary);
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+            min-height: 60px;
+        }
+        
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            margin-right: auto;
+        }
+        
+        .btn {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        
+        .btn:hover {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+        
+        .btn-primary {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+        
+        .status-chips {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .chip {
+            background: var(--bg-tertiary);
+            padding: 6px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            border: 1px solid var(--border);
+        }
+        
+        .main {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            height: calc(100vh - 140px);
+            gap: 1px;
+            background: var(--border);
+        }
+        
+        .canvas-panel {
+            background: var(--bg-secondary);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .canvas-container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            cursor: crosshair;
+        }
+        
+        #mainCanvas {
+            display: block;
+            image-rendering: pixelated;
+        }
+        
+        .tool-indicator {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        
+        .right-panel {
+            background: var(--bg-secondary);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            font-size: 13px;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+        }
+        
+        .tab:hover {
+            background: var(--bg-tertiary);
+        }
+        
+        .tab.active {
+            border-bottom-color: var(--accent);
+            color: var(--accent);
+        }
+        
+        .tab-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+        }
+        
+        .tab-pane {
+            display: none;
+        }
+        
+        .tab-pane.active {
+            display: block;
+        }
+        
+        .annotation-item {
+            background: var(--bg-tertiary);
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            border: 2px solid transparent;
+        }
+        
+        .annotation-item:hover {
+            background: #444;
+        }
+        
+        .annotation-item.selected {
+            border-color: var(--accent);
+        }
+        
+        .annotation-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+        }
+        
+        .annotation-info {
+            flex: 1;
+            font-size: 12px;
+        }
+        
+        .annotation-info .title {
+            font-weight: 500;
+        }
+        
+        .annotation-info .meta {
+            color: var(--text-secondary);
+            font-size: 11px;
+        }
+        
+        .icon-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 4px;
+            font-size: 16px;
+        }
+        
+        .icon-btn:hover {
+            color: var(--text-primary);
+        }
+        
+        .class-item {
+            background: var(--bg-tertiary);
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .class-color {
+            width: 30px;
+            height: 30px;
+            border-radius: 4px;
+            cursor: pointer;
+            border: none;
+        }
+        
+        .class-name {
+            flex: 1;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            padding: 6px;
+            border-radius: 3px;
+            color: var(--text-primary);
+            font-size: 13px;
+        }
+        
+        .control-group {
+            margin-bottom: 15px;
+        }
+        
+        .control-group label {
+            display: block;
+            font-size: 12px;
+            margin-bottom: 5px;
+            color: var(--text-secondary);
+        }
+        
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        input[type="range"] {
+            flex: 1;
+        }
+        
+        .slider-value {
+            font-size: 12px;
+            min-width: 40px;
+            text-align: right;
+        }
+        
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        
+        select {
+            width: 100%;
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+            padding: 8px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        
+        .preview-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 10px;
+        }
+        
+        .preview-item {
+            aspect-ratio: 1;
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .preview-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        
+        .shortcut-list {
+            font-size: 12px;
+        }
+        
+        .shortcut-group {
+            margin-bottom: 15px;
+        }
+        
+        .shortcut-group h3 {
+            font-size: 13px;
+            margin-bottom: 8px;
+            color: var(--accent);
+        }
+        
+        .shortcut-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+        }
+        
+        .key {
+            background: var(--bg-tertiary);
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-family: monospace;
+            font-size: 11px;
+        }
+        
+        .footer {
+            background: var(--bg-secondary);
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            border-top: 1px solid var(--border);
+        }
+        
+        .zoom-controls, .image-nav {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+        }
+        
+        .hint {
+            margin-left: auto;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        
+        .toast-container {
+            position: fixed;
+            bottom: 80px;
+            right: 20px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .toast {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            padding: 12px 20px;
+            border-radius: 4px;
+            border-left: 4px solid var(--success);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            animation: slideIn 0.3s ease-out;
+            max-width: 300px;
+        }
+        
+        .mcp-log-item {
+            background: var(--bg-tertiary);
+            padding: 8px;
+            margin-bottom: 6px;
+            border-radius: 4px;
+            border-left: 3px solid var(--accent);
+        }
+        
+        .mcp-log-item.error {
+            border-left-color: var(--danger);
+        }
+        
+        .mcp-log-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            margin-bottom: 4px;
+        }
+        
+        .mcp-log-tool {
+            font-weight: 600;
+            color: var(--accent);
+        }
+        
+        .mcp-log-time {
+            color: var(--text-secondary);
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+        }
+        
+        #fileInput {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>SynthLabeler</h1>
+        <input type="file" id="fileInput" accept="image/*" multiple>
+        <button class="btn btn-primary" onclick="app.addImages()">Add Images</button>
+        <button class="btn" onclick="app.augment100x()">Augment 100x</button>
+        <button class="btn" onclick="app.normalizeClasses()" title="AI-powered class normalization">Normalize Classes (MCP)</button>
+        <button class="btn" onclick="app.qaReview()" title="AI-powered annotation quality check">QA Review (MCP)</button>
+        <button class="btn" onclick="app.suggestRecipe()" title="AI-suggested augmentation recipe">Suggest Recipe (MCP)</button>
+        <button class="btn" onclick="app.exportCOCO()">Export COCO</button>
+        <button class="btn" onclick="app.exportYOLO()">Export YOLO</button>
+        <button class="btn" onclick="app.downloadZIP()">Download ZIP</button>
+        <button class="btn" onclick="app.exportDataCard()">Export DataCard PDF</button>
+        <div class="status-chips">
+            <div class="chip">Images: <span id="imgCount">0</span></div>
+            <div class="chip">Annotations: <span id="annCount">0</span></div>
+            <div class="chip">Augmented: <span id="augCount">0</span></div>
+            <div class="chip">MCP Calls: <span id="mcpCount">0</span> · Last: <span id="mcpLastMs">-</span>ms</div>
+        </div>
+    </div>
+    
+    <div class="main">
+        <div class="canvas-panel">
+            <div class="canvas-container" id="canvasContainer">
+                <canvas id="mainCanvas"></canvas>
+                <div class="tool-indicator" id="toolIndicator">Select (V)</div>
+            </div>
+        </div>
+        
+        <div class="right-panel">
+            <div class="tabs">
+                <div class="tab active" data-tab="layers">Layers</div>
+                <div class="tab" data-tab="classes">Classes</div>
+                <div class="tab" data-tab="augment">Augment</div>
+                <div class="tab" data-tab="mcp">MCP Log</div>
+                <div class="tab" data-tab="shortcuts">Shortcuts</div>
+            </div>
+            
+            <div class="tab-content">
+                <div class="tab-pane active" id="layers-pane"></div>
+                
+                <div class="tab-pane" id="classes-pane">
+                    <div id="classList"></div>
+                    <button class="btn" style="width: 100%; margin-top: 10px;" onclick="app.addClass()">Add Class</button>
+                </div>
+                
+                <div class="tab-pane" id="augment-pane">
+                    <div class="control-group">
+                        <label>Brightness: <span class="slider-value" id="brightnessValue">0.0</span></label>
+                        <input type="range" id="brightnessSlider" min="-50" max="50" value="0" step="1">
+                    </div>
+                    
+                    <div class="control-group">
+                        <label>Rotation: <span class="slider-value" id="rotationValue">0°</span></label>
+                        <input type="range" id="rotationSlider" min="-20" max="20" value="0" step="1">
+                    </div>
+                    
+                    <div class="control-group">
+                        <div class="checkbox-group">
+                            <input type="checkbox" id="flipHCheck">
+                            <label for="flipHCheck">Flip Horizontal</label>
+                        </div>
+                        <div class="checkbox-group">
+                            <input type="checkbox" id="flipVCheck">
+                            <label for="flipVCheck">Flip Vertical</label>
+                        </div>
+                    </div>
+                    
+                    <div class="control-group">
+                        <label>Background Mode</label>
+                        <select id="bgModeSelect">
+                            <option value="none">None</option>
+                            <option value="solid">Solid Color</option>
+                            <option value="preset">Preset Texture</option>
+                        </select>
+                    </div>
+                    
+                    <div class="control-group" id="bgColorGroup" style="display: none;">
+                        <label>Background Color</label>
+                        <input type="color" id="bgColorPicker" value="#ffffff" style="width: 100%; height: 40px;">
+                    </div>
+                    
+                    <button class="btn" style="width: 100%; margin-top: 10px;" onclick="app.previewAugmentation()">Preview 6</button>
+                    
+                    <div class="preview-grid" id="previewGrid"></div>
+                </div>
+                
+                <div class="tab-pane" id="mcp-pane">
+                    <div id="mcpLogList" style="font-size: 12px;"></div>
+                    <div style="margin-top: 10px; padding: 10px; background: var(--bg-tertiary); border-radius: 4px; font-size: 11px; color: var(--text-secondary);">
+                        <strong>MCP Tools:</strong>
+                        <ul style="margin: 5px 0 0 20px;">
+                            <li>Normalize: Standardizes class names</li>
+                            <li>QA: Checks annotation quality</li>
+                            <li>Recipe: Suggests augmentation params</li>
+                        </ul>
+                    </div>
+                </div>
+                
+                <div class="tab-pane" id="shortcuts-pane">
+                    <div class="shortcut-list">
+                        <div class="shortcut-group">
+                            <h3>Tools</h3>
+                            <div class="shortcut-item"><span>Select/Move</span><span class="key">V</span></div>
+                            <div class="shortcut-item"><span>Bounding Box</span><span class="key">B</span></div>
+                            <div class="shortcut-item"><span>Polygon</span><span class="key">P</span></div>
+                        </div>
+                        <div class="shortcut-group">
+                            <h3>Polygon Editing</h3>
+                            <div class="shortcut-item"><span>Add Vertex</span><span class="key">Z</span></div>
+                            <div class="shortcut-item"><span>Delete Vertex</span><span class="key">X</span></div>
+                            <div class="shortcut-item"><span>Finish Polygon</span><span class="key">Enter</span></div>
+                            <div class="shortcut-item"><span>Cancel</span><span class="key">Esc</span></div>
+                        </div>
+                        <div class="shortcut-group">
+                            <h3>Selection</h3>
+                            <div class="shortcut-item"><span>Multi-select</span><span class="key">Shift + Click</span></div>
+                            <div class="shortcut-item"><span>Delete Selected</span><span class="key">Backspace</span></div>
+                        </div>
+                        <div class="shortcut-group">
+                            <h3>Classes</h3>
+                            <div class="shortcut-item"><span>Assign Class</span><span class="key">1-9</span></div>
+                        </div>
+                        <div class="shortcut-group">
+                            <h3>File</h3>
+                            <div class="shortcut-item"><span>Export COCO</span><span class="key">Cmd/Ctrl + S</span></div>
+                            <div class="shortcut-item"><span>Undo</span><span class="key">Cmd/Ctrl + Z</span></div>
+                            <div class="shortcut-item"><span>Redo</span><span class="key">Cmd/Ctrl + Y</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="footer">
+        <div class="zoom-controls">
+            <button class="btn" onclick="app.zoomOut()">−</button>
+            <button class="btn" onclick="app.resetZoom()">100%</button>
+            <button class="btn" onclick="app.zoomIn()">+</button>
+        </div>
+        <div class="image-nav">
+            <button class="btn" onclick="app.prevImage()">◀</button>
+            <span id="imageIndex">0/0</span>
+            <button class="btn" onclick="app.nextImage()">▶</button>
+        </div>
+        <div class="hint" id="hintText">Press B for bounding box, P for polygon</div>
+    </div>
+    
+    <div class="toast-container" id="toastContainer"></div>
+    
+    <script>
+        const app = {
+            project: {
+                classes: [
+                    { id: 0, name: 'object', color: '#ff5252' },
+                    { id: 1, name: 'background', color: '#4caf50' }
+                ],
+                images: [],
+                augParams: {
+                    brightness: 0,
+                    rotationDeg: 0,
+                    flipH: false,
+                    flipV: false,
+                    bgMode: 'none',
+                    bgColor: '#ffffff'
+                },
+                augmented: []
+            },
+            
+            currentImageIndex: 0,
+            tool: 'select',
+            zoom: 1,
+            pan: { x: 0, y: 0 },
+            selectedAnnotations: new Set(),
+            isDragging: false,
+            dragStart: null,
+            tempAnnotation: null,
+            currentPolygon: null,
+            history: [],
+            historyIndex: -1,
+            canvas: null,
+            ctx: null,
+            mcpLog: [],
+            mcpCallCount: 0,
+            
+            init() {
+                this.canvas = document.getElementById('mainCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                
+                this.setupEventListeners();
+                this.loadSampleImages();
+                this.updateUI();
+                this.startAutosave();
+                
+                const saved = localStorage.getItem('synthLabeler');
+                if (saved) {
+                    try {
+                        const data = JSON.parse(saved);
+                        this.project = data;
+                        this.updateUI();
+                        this.showToast('Project loaded from cache');
+                    } catch (e) {
+                        console.error('Failed to load', e);
+                    }
+                }
+            },
+            
+            loadSampleImages() {
+                const samples = [
+                    { name: 'sample1.png', dataURL: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAYAAABw4pVUAAAA3klEQVR4nO3SQQ0AAAgDINc/9D3BQQPJTibdOgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAPzcAB/sAAX8hUHkAAAAASUVORK5CYII=' },
+                    { name: 'sample2.png', dataURL: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAYAAABw4pVUAAAA3ElEQVR4nO3SQQ0AAAgDINc/9L3AQQPJTimdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwJ8bAAX3AAF4JJQbAAAAAElFTkSuQmCC' },
+                    { name: 'sample3.png', dataURL: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAYAAABw4pVUAAAA20lEQVR4nO3SQQ0AAAgDINc/9H3AQQPJTigdAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP5cAAfuAAFzJWKtAAAAAElFTkSuQmCC' }
+                ];
+                
+                samples.forEach((sample, idx) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const imageItem = {
+                            id: this.generateId(),
+                            name: sample.name,
+                            width: img.width,
+                            height: img.height,
+                            dataURL: sample.dataURL,
+                            annotations: []
+                        };
+                        this.project.images.push(imageItem);
+                        
+                        if (idx === 0) {
+                            this.currentImageIndex = 0;
+                            this.render();
+                        }
+                        this.updateUI();
+                    };
+                    img.src = sample.dataURL;
+                });
+            },
+            
+            generateId() {
+                return `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+            },
+            
+            getCurrentImage() {
+                return this.project.images[this.currentImageIndex];
+            },
+            
+            saveHistory() {
+                const state = JSON.stringify(this.project);
+                this.history = this.history.slice(0, this.historyIndex + 1);
+                this.history.push(state);
+                this.historyIndex++;
+                
+                if (this.history.length > 50) {
+                    this.history.shift();
+                    this.historyIndex--;
+                }
+            },
+            
+            undo() {
+                if (this.historyIndex > 0) {
+                    this.historyIndex--;
+                    this.project = JSON.parse(this.history[this.historyIndex]);
+                    this.render();
+                    this.updateUI();
+                    this.showToast('Undid last action');
+                }
+            },
+            
+            redo() {
+                if (this.historyIndex < this.history.length - 1) {
+                    this.historyIndex++;
+                    this.project = JSON.parse(this.history[this.historyIndex]);
+                    this.render();
+                    this.updateUI();
+                    this.showToast('Redid action');
+                }
+            },
+            
+            setupEventListeners() {
+                document.querySelectorAll('.tab').forEach(tab => {
+                    tab.addEventListener('click', (e) => {
+                        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                        document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+                        e.target.classList.add('active');
+                        document.getElementById(`${e.target.dataset.tab}-pane`).classList.add('active');
+                    });
+                });
+                
+                this.canvas.addEventListener('mousedown', this.handleMouseDown.bind(this));
+                this.canvas.addEventListener('mousemove', this.handleMouseMove.bind(this));
+                this.canvas.addEventListener('mouseup', this.handleMouseUp.bind(this));
+                this.canvas.addEventListener('wheel', this.handleWheel.bind(this));
+                
+                document.addEventListener('keydown', this.handleKeyDown.bind(this));
+                
+                document.getElementById('brightnessSlider').addEventListener('input', (e) => {
+                    this.project.augParams.brightness = parseInt(e.target.value) / 100;
+                    document.getElementById('brightnessValue').textContent = (this.project.augParams.brightness).toFixed(1);
+                });
+                
+                document.getElementById('rotationSlider').addEventListener('input', (e) => {
+                    this.project.augParams.rotationDeg = parseInt(e.target.value);
+                    document.getElementById('rotationValue').textContent = `${this.project.augParams.rotationDeg}°`;
+                });
+                
+                document.getElementById('flipHCheck').addEventListener('change', (e) => {
+                    this.project.augParams.flipH = e.target.checked;
+                });
+                
+                document.getElementById('flipVCheck').addEventListener('change', (e) => {
+                    this.project.augParams.flipV = e.target.checked;
+                });
+                
+                document.getElementById('bgModeSelect').addEventListener('change', (e) => {
+                    this.project.augParams.bgMode = e.target.value;
+                    document.getElementById('bgColorGroup').style.display = e.target.value === 'solid' ? 'block' : 'none';
+                });
+                
+                document.getElementById('bgColorPicker').addEventListener('change', (e) => {
+                    this.project.augParams.bgColor = e.target.value;
+                });
+                
+                document.getElementById('fileInput').addEventListener('change', this.handleFileSelect.bind(this));
+                
+                window.addEventListener('resize', () => this.render());
+                
+                window.addEventListener('beforeunload', (e) => {
+                    if (this.project.images.length > 3) {
+                        e.preventDefault();
+                        e.returnValue = '';
+                    }
+                });
+                
+                window.addEventListener('mousemove', (e) => {
+                    window.lastMouseEvent = e;
+                });
+            },
+            
+            screenToCanvas(screenX, screenY) {
+                const rect = this.canvas.getBoundingClientRect();
+                const x = (screenX - rect.left - this.pan.x) / this.zoom;
+                const y = (screenY - rect.top - this.pan.y) / this.zoom;
+                return { x, y };
+            },
+            
+            handleMouseDown(e) {
+                const pos = this.screenToCanvas(e.clientX, e.clientY);
+                const img = this.getCurrentImage();
+                if (!img) return;
+                
+                this.isDragging = true;
+                this.dragStart = pos;
+                
+                if (this.tool === 'select') {
+                    const clickedAnn = this.findAnnotationAt(pos);
+                    if (clickedAnn) {
+                        if (!e.shiftKey) this.selectedAnnotations.clear();
+                        this.selectedAnnotations.add(clickedAnn.id);
+                    } else {
+                        this.selectedAnnotations.clear();
+                    }
+                    this.updateUI();
+                } else if (this.tool === 'bbox') {
+                    this.tempAnnotation = {
+                        id: this.generateId(),
+                        type: 'bbox',
+                        cls: 0,
+                        x: pos.x,
+                        y: pos.y,
+                        w: 0,
+                        h: 0
+                    };
+                } else if (this.tool === 'polygon') {
+                    if (!this.currentPolygon) {
+                        this.currentPolygon = {
+                            id: this.generateId(),
+                            type: 'polygon',
+                            cls: 0,
+                            points: [[pos.x, pos.y]]
+                        };
+                    }
+                }
+                
+                this.render();
+            },
+            
+            handleMouseMove(e) {
+                const pos = this.screenToCanvas(e.clientX, e.clientY);
+                
+                if (this.isDragging && this.tool === 'bbox' && this.tempAnnotation) {
+                    this.tempAnnotation.w = pos.x - this.tempAnnotation.x;
+                    this.tempAnnotation.h = pos.y - this.tempAnnotation.y;
+                    this.render();
+                }
+                
+                const hint = document.getElementById('hintText');
+                if (this.tool === 'polygon' && this.currentPolygon) {
+                    hint.textContent = 'Press Z to add vertex, X to delete, Enter to finish, Esc to cancel';
+                } else {
+                    hint.textContent = 'Press B for bounding box, P for polygon, V for select';
+                }
+            },
+            
+            handleMouseUp(e) {
+                const img = this.getCurrentImage();
+                
+                if (this.tempAnnotation && this.tool === 'bbox') {
+                    if (this.tempAnnotation.w < 0) {
+                        this.tempAnnotation.x += this.tempAnnotation.w;
+                        this.tempAnnotation.w = Math.abs(this.tempAnnotation.w);
+                    }
+                    if (this.tempAnnotation.h < 0) {
+                        this.tempAnnotation.y += this.tempAnnotation.h;
+                        this.tempAnnotation.h = Math.abs(this.tempAnnotation.h);
+                    }
+                    
+                    if (this.tempAnnotation.w > 4 && this.tempAnnotation.h > 4) {
+                        img.annotations.push(this.tempAnnotation);
+                        this.saveHistory();
+                        this.updateUI();
+                    }
+                    this.tempAnnotation = null;
+                }
+                
+                this.isDragging = false;
+                this.render();
+            },
+            
+            handleWheel(e) {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 1.1 : 0.9;
+                const oldZoom = this.zoom;
+                this.zoom = Math.max(0.1, Math.min(5, this.zoom * delta));
+                
+                const rect = this.canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+                
+                this.pan.x = mouseX - (mouseX - this.pan.x) * this.zoom / oldZoom;
+                this.pan.y = mouseY - (mouseY - this.pan.y) * this.zoom / oldZoom;
+                
+                this.render();
+            },
+            
+            handleKeyDown(e) {
+                const img = this.getCurrentImage();
+                
+                if (e.key === 'v' || e.key === 'V') {
+                    this.tool = 'select';
+                    this.currentPolygon = null;
+                    document.getElementById('toolIndicator').textContent = 'Select (V)';
+                    this.render();
+                }
+                if (e.key === 'b' || e.key === 'B') {
+                    this.tool = 'bbox';
+                    this.currentPolygon = null;
+                    document.getElementById('toolIndicator').textContent = 'Bounding Box (B)';
+                    this.render();
+                }
+                if (e.key === 'p' || e.key === 'P') {
+                    this.tool = 'polygon';
+                    document.getElementById('toolIndicator').textContent = 'Polygon (P)';
+                    this.render();
+                }
+                
+                if (this.currentPolygon) {
+                    if (e.key === 'z' || e.key === 'Z') {
+                        const mouseEvent = window.lastMouseEvent || {};
+                        const rect = this.canvas.getBoundingClientRect();
+                        const pos = this.screenToCanvas(
+                            mouseEvent.clientX || rect.left + rect.width / 2,
+                            mouseEvent.clientY || rect.top + rect.height / 2
+                        );
+                        this.currentPolygon.points.push([pos.x, pos.y]);
+                        this.render();
+                    }
+                    if (e.key === 'x' || e.key === 'X') {
+                        if (this.currentPolygon.points.length > 1) {
+                            this.currentPolygon.points.pop();
+                            this.render();
+                        }
+                    }
+                    if (e.key === 'Enter') {
+                        if (this.currentPolygon.points.length >= 3 && img) {
+                            img.annotations.push(this.currentPolygon);
+                            this.currentPolygon = null;
+                            this.saveHistory();
+                            this.updateUI();
+                            this.render();
+                        }
+                    }
+                    if (e.key === 'Escape') {
+                        this.currentPolygon = null;
+                        this.render();
+                    }
+                }
+                
+                if (e.key === 'Backspace' || e.key === 'Delete') {
+                    if (img && this.selectedAnnotations.size > 0) {
+                        img.annotations = img.annotations.filter(ann => !this.selectedAnnotations.has(ann.id));
+                        this.selectedAnnotations.clear();
+                        this.saveHistory();
+                        this.updateUI();
+                        this.render();
+                    }
+                }
+                
+                if (e.key >= '1' && e.key <= '9') {
+                    const classIdx = parseInt(e.key) - 1;
+                    if (classIdx < this.project.classes.length && img) {
+                        this.selectedAnnotations.forEach(annId => {
+                            const ann = img.annotations.find(a => a.id === annId);
+                            if (ann) ann.cls = classIdx;
+                        });
+                        this.saveHistory();
+                        this.updateUI();
+                        this.render();
+                    }
+                }
+                
+                if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
+                    e.preventDefault();
+                    this.undo();
+                }
+                if ((e.metaKey || e.ctrlKey) && e.key === 'y') {
+                    e.preventDefault();
+                    this.redo();
+                }
+                if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+                    e.preventDefault();
+                    this.exportCOCO();
+                }
+            },
+            
+            findAnnotationAt(pos) {
+                const img = this.getCurrentImage();
+                if (!img) return null;
+                
+                for (let i = img.annotations.length - 1; i >= 0; i--) {
+                    const ann = img.annotations[i];
+                    if (ann.type === 'bbox') {
+                        if (pos.x >= ann.x && pos.x <= ann.x + ann.w &&
+                            pos.y >= ann.y && pos.y <= ann.y + ann.h) {
+                            return ann;
+                        }
+                    } else if (ann.type === 'polygon') {
+                        if (this.pointInPolygon(pos, ann.points)) {
+                            return ann;
+                        }
+                    }
+                }
+                return null;
+            },
+            
+            pointInPolygon(point, polygon) {
+                let inside = false;
+                for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+                    const xi = polygon[i][0], yi = polygon[i][1];
+                    const xj = polygon[j][0], yj = polygon[j][1];
+                    
+                    const intersect = ((yi > point.y) !== (yj > point.y)) &&
+                        (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
+                    if (intersect) inside = !inside;
+                }
+                return inside;
+            },
+            
+            render() {
+                const img = this.getCurrentImage();
+                if (!img) {
+                    // Clear canvas if no image
+                    const container = document.getElementById('canvasContainer');
+                    this.canvas.width = container.clientWidth;
+                    this.canvas.height = container.clientHeight;
+                    this.ctx.fillStyle = '#2a2a2a';
+                    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                    return;
+                }
+                
+                const container = document.getElementById('canvasContainer');
+                this.canvas.width = container.clientWidth;
+                this.canvas.height = container.clientHeight;
+                
+                this.ctx.fillStyle = '#2a2a2a';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                const image = new Image();
+                image.src = img.dataURL;
+                
+                image.onload = () => {
+                    // Center and scale image to fit canvas nicely
+                    const scaleX = (this.canvas.width * 0.9) / img.width;
+                    const scaleY = (this.canvas.height * 0.9) / img.height;
+                    const baseScale = Math.min(scaleX, scaleY);
+                    
+                    const scaledWidth = img.width * baseScale;
+                    const scaledHeight = img.height * baseScale;
+                    const offsetX = (this.canvas.width - scaledWidth) / 2;
+                    const offsetY = (this.canvas.height - scaledHeight) / 2;
+                    
+                    this.ctx.save();
+                    this.ctx.translate(offsetX + this.pan.x, offsetY + this.pan.y);
+                    this.ctx.scale(baseScale * this.zoom, baseScale * this.zoom);
+                    
+                    this.ctx.drawImage(image, 0, 0, img.width, img.height);
+                    
+                    img.annotations.forEach(ann => {
+                        const cls = this.project.classes[ann.cls] || this.project.classes[0];
+                        const isSelected = this.selectedAnnotations.has(ann.id);
+                        
+                        this.ctx.strokeStyle = cls.color;
+                        this.ctx.fillStyle = cls.color + '33';
+                        this.ctx.lineWidth = isSelected ? 3 / this.zoom : 2 / this.zoom;
+                        
+                        if (ann.type === 'bbox') {
+                            this.ctx.fillRect(ann.x, ann.y, ann.w, ann.h);
+                            this.ctx.strokeRect(ann.x, ann.y, ann.w, ann.h);
+                            
+                            if (isSelected) {
+                                const handles = [
+                                    [ann.x, ann.y],
+                                    [ann.x + ann.w / 2, ann.y],
+                                    [ann.x + ann.w, ann.y],
+                                    [ann.x + ann.w, ann.y + ann.h / 2],
+                                    [ann.x + ann.w, ann.y + ann.h],
+                                    [ann.x + ann.w / 2, ann.y + ann.h],
+                                    [ann.x, ann.y + ann.h],
+                                    [ann.x, ann.y + ann.h / 2]
+                                ];
+                                handles.forEach(([hx, hy]) => {
+                                    this.ctx.fillStyle = '#ffffff';
+                                    this.ctx.fillRect(hx - 3 / this.zoom, hy - 3 / this.zoom, 6 / this.zoom, 6 / this.zoom);
+                                    this.ctx.strokeRect(hx - 3 / this.zoom, hy - 3 / this.zoom, 6 / this.zoom, 6 / this.zoom);
+                                });
+                            }
+                        } else if (ann.type === 'polygon') {
+                            this.ctx.beginPath();
+                            ann.points.forEach(([x, y], i) => {
+                                if (i === 0) this.ctx.moveTo(x, y);
+                                else this.ctx.lineTo(x, y);
+                            });
+                            this.ctx.closePath();
+                            this.ctx.fill();
+                            this.ctx.stroke();
+                            
+                            if (isSelected) {
+                                ann.points.forEach(([x, y]) => {
+                                    this.ctx.fillStyle = '#ffffff';
+                                    this.ctx.beginPath();
+                                    this.ctx.arc(x, y, 4 / this.zoom, 0, Math.PI * 2);
+                                    this.ctx.fill();
+                                    this.ctx.stroke();
+                                });
+                            }
+                        }
+                    });
+                    
+                    if (this.tempAnnotation) {
+                        const cls = this.project.classes[0];
+                        this.ctx.strokeStyle = cls.color;
+                        this.ctx.fillStyle = cls.color + '33';
+                        this.ctx.lineWidth = 2 / this.zoom;
+                        this.ctx.fillRect(this.tempAnnotation.x, this.tempAnnotation.y, this.tempAnnotation.w, this.tempAnnotation.h);
+                        this.ctx.strokeRect(this.tempAnnotation.x, this.tempAnnotation.y, this.tempAnnotation.w, this.tempAnnotation.h);
+                    }
+                    
+                    if (this.currentPolygon && this.currentPolygon.points.length > 0) {
+                        const cls = this.project.classes[0];
+                        this.ctx.strokeStyle = cls.color;
+                        this.ctx.fillStyle = cls.color + '33';
+                        this.ctx.lineWidth = 2 / this.zoom;
+                        
+                        this.ctx.beginPath();
+                        this.currentPolygon.points.forEach(([x, y], i) => {
+                            if (i === 0) this.ctx.moveTo(x, y);
+                            else this.ctx.lineTo(x, y);
+                        });
+                        if (this.currentPolygon.points.length > 2) {
+                            this.ctx.closePath();
+                            this.ctx.fill();
+                        }
+                        this.ctx.stroke();
+                        
+                        this.currentPolygon.points.forEach(([x, y]) => {
+                            this.ctx.fillStyle = '#ffffff';
+                            this.ctx.beginPath();
+                            this.ctx.arc(x, y, 4 / this.zoom, 0, Math.PI * 2);
+                            this.ctx.fill();
+                            this.ctx.strokeStyle = cls.color;
+                            this.ctx.stroke();
+                        });
+                    }
+                    
+                    this.ctx.restore();
+                };
+            },
+            
+            updateUI() {
+                const img = this.getCurrentImage();
+                
+                document.getElementById('imgCount').textContent = this.project.images.length;
+                const totalAnns = this.project.images.reduce((sum, img) => sum + img.annotations.length, 0);
+                document.getElementById('annCount').textContent = totalAnns;
+                document.getElementById('augCount').textContent = this.project.augmented.length;
+                
+                document.getElementById('imageIndex').textContent = 
+                    `${this.currentImageIndex + 1}/${this.project.images.length}`;
+                
+                const layersPane = document.getElementById('layers-pane');
+                layersPane.innerHTML = '';
+                
+                if (img) {
+                    img.annotations.forEach(ann => {
+                        const cls = this.project.classes[ann.cls] || this.project.classes[0];
+                        const div = document.createElement('div');
+                        div.className = 'annotation-item' + (this.selectedAnnotations.has(ann.id) ? ' selected' : '');
+                        div.innerHTML = `
+                            <div class="annotation-color" style="background: ${cls.color}"></div>
+                            <div class="annotation-info">
+                                <div class="title">${cls.name}</div>
+                                <div class="meta">${ann.type} • ${this.getAnnotationArea(ann).toFixed(0)}px²</div>
+                            </div>
+                            <button class="icon-btn" onclick="app.deleteAnnotation('${ann.id}')">×</button>
+                        `;
+                        div.onclick = (e) => {
+                            if (!e.target.classList.contains('icon-btn')) {
+                                this.selectedAnnotations.clear();
+                                this.selectedAnnotations.add(ann.id);
+                                this.updateUI();
+                                this.render();
+                            }
+                        };
+                        layersPane.appendChild(div);
+                    });
+                }
+                
+                this.renderClasses();
+            },
+            
+            getAnnotationArea(ann) {
+                if (ann.type === 'bbox') {
+                    return Math.abs(ann.w * ann.h);
+                } else if (ann.type === 'polygon') {
+                    let area = 0;
+                    for (let i = 0; i < ann.points.length; i++) {
+                        const j = (i + 1) % ann.points.length;
+                        area += ann.points[i][0] * ann.points[j][1];
+                        area -= ann.points[j][0] * ann.points[i][1];
+                    }
+                    return Math.abs(area / 2);
+                }
+                return 0;
+            },
+            
+            renderClasses() {
+                const classList = document.getElementById('classList');
+                classList.innerHTML = '';
+                
+                this.project.classes.forEach(cls => {
+                    const div = document.createElement('div');
+                    div.className = 'class-item';
+                    div.innerHTML = `
+                        <input type="color" class="class-color" value="${cls.color}">
+                        <input type="text" class="class-name" value="${cls.name}">
+                        <button class="icon-btn" onclick="app.deleteClass(${cls.id})">×</button>
+                    `;
+                    
+                    div.querySelector('.class-color').addEventListener('change', (e) => {
+                        cls.color = e.target.value;
+                        this.render();
+                    });
+                    
+                    div.querySelector('.class-name').addEventListener('change', (e) => {
+                        cls.name = e.target.value;
+                        this.updateUI();
+                    });
+                    
+                    classList.appendChild(div);
+                });
+            },
+            
+            deleteAnnotation(id) {
+                const img = this.getCurrentImage();
+                if (img) {
+                    img.annotations = img.annotations.filter(ann => ann.id !== id);
+                    this.selectedAnnotations.delete(id);
+                    this.saveHistory();
+                    this.updateUI();
+                    this.render();
+                }
+            },
+            
+            addClass() {
+                const colors = ['#ff5252', '#4caf50', '#2196f3', '#ff9800', '#9c27b0', '#00bcd4'];
+                this.project.classes.push({
+                    id: this.project.classes.length,
+                    name: `class_${this.project.classes.length}`,
+                    color: colors[this.project.classes.length % colors.length]
+                });
+                this.updateUI();
+            },
+            
+            deleteClass(id) {
+                if (this.project.classes.length > 1) {
+                    this.project.classes = this.project.classes.filter(cls => cls.id !== id);
+                    this.updateUI();
+                }
+            },
+            
+            nextImage() {
+                if (this.currentImageIndex < this.project.images.length - 1) {
+                    this.currentImageIndex++;
+                    this.selectedAnnotations.clear();
+                    this.render();
+                    this.updateUI();
+                }
+            },
+            
+            prevImage() {
+                if (this.currentImageIndex > 0) {
+                    this.currentImageIndex--;
+                    this.selectedAnnotations.clear();
+                    this.render();
+                    this.updateUI();
+                }
+            },
+            
+            zoomIn() {
+                this.zoom = Math.min(5, this.zoom * 1.2);
+                this.render();
+            },
+            
+            zoomOut() {
+                this.zoom = Math.max(0.1, this.zoom / 1.2);
+                this.render();
+            },
+            
+            resetZoom() {
+                this.zoom = 1;
+                this.pan = { x: 0, y: 0 };
+                this.render();
+            },
+            
+            addImages() {
+                document.getElementById('fileInput').click();
+            },
+            
+            handleFileSelect(e) {
+                const files = Array.from(e.target.files);
+                let loadedCount = 0;
+                
+                files.forEach(file => {
+                    if (file.type.startsWith('image/')) {
+                        const reader = new FileReader();
+                        reader.onload = (readerEvent) => {
+                            const img = new Image();
+                            img.onload = () => {
+                                const imageItem = {
+                                    id: this.generateId(),
+                                    name: file.name,
+                                    width: img.width,
+                                    height: img.height,
+                                    dataURL: readerEvent.target.result,
+                                    annotations: []
+                                };
+                                this.project.images.push(imageItem);
+                                loadedCount++;
+                                
+                                // Set current image to first loaded image if none selected
+                                if (this.project.images.length === 1 || this.currentImageIndex === -1) {
+                                    this.currentImageIndex = this.project.images.length - 1;
+                                }
+                                
+                                this.updateUI();
+                                this.render();
+                                
+                                if (loadedCount === files.length) {
+                                    this.showToast(`Loaded ${files.length} image(s)`);
+                                }
+                            };
+                            img.onerror = () => {
+                                console.error('Failed to load image:', file.name);
+                                this.showToast(`Failed to load: ${file.name}`);
+                            };
+                            img.src = readerEvent.target.result;
+                        };
+                        reader.onerror = () => {
+                            console.error('Failed to read file:', file.name);
+                            this.showToast(`Failed to read: ${file.name}`);
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                });
+                
+                // Reset file input so same file can be selected again
+                e.target.value = '';
+            },
+            
+            exportCOCO() {
+                const coco = this.generateCOCOJSON(this.project.images);
+                const blob = new Blob([JSON.stringify(coco, null, 2)], { type: 'application/json' });
+                saveAs(blob, 'labels_coco.json');
+                this.showToast('Exported COCO JSON');
+            },
+            
+            exportYOLO() {
+                const zip = new JSZip();
+                
+                this.project.images.forEach(img => {
+                    const lines = this.generateYOLOLines(img);
+                    const txtName = img.name.replace(/\.[^.]+$/, '.txt');
+                    zip.file(txtName, lines.join('\n'));
+                });
+                
+                zip.generateAsync({ type: 'blob' }).then(blob => {
+                    saveAs(blob, 'labels_yolo.zip');
+                    this.showToast('Exported YOLO labels');
+                });
+            },
+            
+            previewAugmentation() {
+                const grid = document.getElementById('previewGrid');
+                grid.innerHTML = '';
+                
+                for (let i = 0; i < 6; i++) {
+                    const preview = this.generateAugmentation(this.getCurrentImage(), Math.random());
+                    const div = document.createElement('div');
+                    div.className = 'preview-item';
+                    div.innerHTML = `<img src="${preview.dataURL}">`;
+                    grid.appendChild(div);
+                }
+                
+                this.showToast('Generated 6 previews');
+            },
+            
+            augment100x() {
+                const origCount = this.project.images.length;
+                this.project.augmented = [];
+                
+                this.project.images.slice(0, origCount).forEach(img => {
+                    for (let i = 0; i < 10; i++) {
+                        const aug = this.generateAugmentation(img, Math.random());
+                        this.project.augmented.push(aug);
+                    }
+                });
+                
+                this.updateUI();
+                this.showToast(`Generated ${this.project.augmented.length} augmented images`);
+            },
+            
+            generateAugmentation(img, seed) {
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                const ctx = canvas.getContext('2d');
+                
+                const rng = () => {seed = (seed * 9301 + 49297) % 233280; return seed / 233280;};
+                
+                const brightness = this.project.augParams.brightness * (rng() * 2 - 1);
+                const rotation = this.project.augParams.rotationDeg * (rng() * 2 - 1) * Math.PI / 180;
+                const flipH = this.project.augParams.flipH && rng() > 0.5;
+                const flipV = this.project.augParams.flipV && rng() > 0.5;
+                
+                if (this.project.augParams.bgMode === 'solid') {
+                    ctx.fillStyle = this.project.augParams.bgColor;
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                } else if (this.project.augParams.bgMode === 'preset') {
+                    const colors = ['#f0f0f0', '#e0e0e0', '#d0d0d0', '#c0c0c0'];
+                    ctx.fillStyle = colors[Math.floor(rng() * colors.length)];
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                }
+                
+                ctx.save();
+                ctx.translate(canvas.width / 2, canvas.height / 2);
+                if (rotation) ctx.rotate(rotation);
+                if (flipH) ctx.scale(-1, 1);
+                if (flipV) ctx.scale(1, -1);
+                ctx.translate(-canvas.width / 2, -canvas.height / 2);
+                
+                const image = new Image();
+                image.src = img.dataURL;
+                ctx.drawImage(image, 0, 0);
+                
+                if (brightness !== 0) {
+                    ctx.globalCompositeOperation = brightness > 0 ? 'lighter' : 'darker';
+                    ctx.fillStyle = `rgba(255, 255, 255, ${Math.abs(brightness)})`;
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                }
+                
+                ctx.restore();
+                
+                const transformedAnns = img.annotations.map(ann => {
+                    const newAnn = JSON.parse(JSON.stringify(ann));
+                    newAnn.id = this.generateId();
+                    
+                    if (ann.type === 'polygon') {
+                        newAnn.points = ann.points.map(([x, y]) => {
+                            let nx = x, ny = y;
+                            if (flipH) nx = img.width - x;
+                            if (flipV) ny = img.height - y;
+                            return [nx, ny];
+                        });
+                    }
+                    
+                    return newAnn;
+                });
+                
+                return {
+                    id: this.generateId(),
+                    name: `aug_${img.name}`,
+                    width: img.width,
+                    height: img.height,
+                    dataURL: canvas.toDataURL(),
+                    annotations: transformedAnns
+                };
+            },
+            
+            async downloadZIP() {
+                const zip = new JSZip();
+                
+                const imgFolder = zip.folder('images');
+                for (const img of this.project.images) {
+                    const base64 = img.dataURL.split(',')[1];
+                    imgFolder.file(img.name, base64, { base64: true });
+                }
+                
+                const coco = this.generateCOCOJSON(this.project.images);
+                zip.file('labels_coco.json', JSON.stringify(coco, null, 2));
+                
+                const yoloFolder = zip.folder('yolo');
+                this.project.images.forEach(img => {
+                    const lines = this.generateYOLOLines(img);
+                    const txtName = img.name.replace(/\.[^.]+$/, '.txt');
+                    yoloFolder.file(txtName, lines.join('\n'));
+                });
+                
+                if (this.project.augmented.length > 0) {
+                    const augImgFolder = zip.folder('aug/images');
+                    const augYoloFolder = zip.folder('aug/yolo');
+                    
+                    for (const img of this.project.augmented) {
+                        const base64 = img.dataURL.split(',')[1];
+                        augImgFolder.file(img.name, base64, { base64: true });
+                        
+                        const lines = this.generateYOLOLines(img);
+                        const txtName = img.name.replace(/\.[^.]+$/, '.txt');
+                        augYoloFolder.file(txtName, lines.join('\n'));
+                    }
+                }
+                
+                const blob = await zip.generateAsync({ type: 'blob' });
+                saveAs(blob, 'synthlabeler_export.zip');
+                this.showToast('Downloaded ZIP with all files');
+            },
+            
+            generateCOCOJSON(images) {
+                const coco = {
+                    images: [],
+                    annotations: [],
+                    categories: this.project.classes.map(cls => ({
+                        id: cls.id,
+                        name: cls.name,
+                        supercategory: ''
+                    }))
+                };
+                
+                let annId = 1;
+                images.forEach((img, imgIdx) => {
+                    coco.images.push({
+                        id: imgIdx,
+                        file_name: img.name,
+                        width: img.width,
+                        height: img.height
+                    });
+                    
+                    img.annotations.forEach(ann => {
+                        const cocoAnn = {
+                            id: annId++,
+                            image_id: imgIdx,
+                            category_id: ann.cls,
+                            iscrowd: 0
+                        };
+                        
+                        if (ann.type === 'bbox') {
+                            cocoAnn.bbox = [ann.x, ann.y, ann.w, ann.h];
+                            cocoAnn.area = Math.abs(ann.w * ann.h);
+                        } else if (ann.type === 'polygon') {
+                            const flatPoints = ann.points.flatMap(p => p);
+                            cocoAnn.segmentation = [flatPoints];
+                            
+                            const xs = ann.points.map(p => p[0]);
+                            const ys = ann.points.map(p => p[1]);
+                            const minX = Math.min(...xs);
+                            const maxX = Math.max(...xs);
+                            const minY = Math.min(...ys);
+                            const maxY = Math.max(...ys);
+                            cocoAnn.bbox = [minX, minY, maxX - minX, maxY - minY];
+                            cocoAnn.area = this.getAnnotationArea(ann);
+                        }
+                        
+                        coco.annotations.push(cocoAnn);
+                    });
+                });
+                
+                return coco;
+            },
+            
+            generateYOLOLines(img) {
+                const lines = [];
+                img.annotations.forEach(ann => {
+                    let bbox;
+                    if (ann.type === 'bbox') {
+                        bbox = [ann.x, ann.y, ann.w, ann.h];
+                    } else if (ann.type === 'polygon') {
+                        const xs = ann.points.map(p => p[0]);
+                        const ys = ann.points.map(p => p[1]);
+                        const minX = Math.min(...xs);
+                        const maxX = Math.max(...xs);
+                        const minY = Math.min(...ys);
+                        const maxY = Math.max(...ys);
+                        bbox = [minX, minY, maxX - minX, maxY - minY];
+                    }
+                    
+                    const cx = (bbox[0] + bbox[2] / 2) / img.width;
+                    const cy = (bbox[1] + bbox[3] / 2) / img.height;
+                    const w = bbox[2] / img.width;
+                    const h = bbox[3] / img.height;
+                    
+                    lines.push(`${ann.cls} ${cx.toFixed(6)} ${cy.toFixed(6)} ${w.toFixed(6)} ${h.toFixed(6)}`);
+                });
+                return lines;
+            },
+            
+            exportDataCard() {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                
+                doc.setFontSize(20);
+                doc.text('SynthLabeler Data Card', 20, 20);
+                
+                doc.setFontSize(10);
+                doc.text(`Generated: ${new Date().toLocaleString()}`, 20, 30);
+                
+                doc.setFontSize(12);
+                doc.text('Dataset Statistics:', 20, 45);
+                doc.setFontSize(10);
+                
+                const totalAnns = this.project.images.reduce((sum, img) => sum + img.annotations.length, 0);
+                const bboxCount = this.project.images.reduce((sum, img) => 
+                    sum + img.annotations.filter(a => a.type === 'bbox').length, 0);
+                const polyCount = this.project.images.reduce((sum, img) => 
+                    sum + img.annotations.filter(a => a.type === 'polygon').length, 0);
+                
+                doc.text(`Total Images: ${this.project.images.length}`, 25, 55);
+                doc.text(`Total Annotations: ${totalAnns}`, 25, 62);
+                doc.text(`Bounding Boxes: ${bboxCount}`, 25, 69);
+                doc.text(`Polygons: ${polyCount}`, 25, 76);
+                doc.text(`Augmented Images: ${this.project.augmented.length}`, 25, 83);
+                
+                doc.setFontSize(12);
+                doc.text('Class Distribution:', 20, 100);
+                doc.setFontSize(10);
+                
+                const classCounts = {};
+                this.project.classes.forEach(cls => classCounts[cls.name] = 0);
+                this.project.images.forEach(img => {
+                    img.annotations.forEach(ann => {
+                        const cls = this.project.classes[ann.cls];
+                        if (cls) classCounts[cls.name]++;
+                    });
+                });
+                
+                let y = 110;
+                Object.entries(classCounts).forEach(([name, count]) => {
+                    doc.text(`${name}: ${count} annotations`, 25, y);
+                    y += 7;
+                });
+                
+                doc.setFontSize(8);
+                doc.text('Generated by SynthLabeler (MIT License)', 20, 280);
+                
+                doc.save('datacard.pdf');
+                this.showToast('Exported Data Card PDF');
+            },
+            
+            showToast(message) {
+                const container = document.getElementById('toastContainer');
+                const toast = document.createElement('div');
+                toast.className = 'toast';
+                toast.textContent = message;
+                container.appendChild(toast);
+                
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    setTimeout(() => container.removeChild(toast), 300);
+               }, 3000);
+            },
+            
+            startAutosave() {
+                setInterval(() => {
+                    localStorage.setItem('synthLabeler', JSON.stringify(this.project));
+                }, 5000);
+            },
+            
+            // MCP Integration
+            async callMCP(task, payload) {
+                const t0 = performance.now();
+                
+                try {
+                    const apiUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+                        ? 'http://localhost:3000/api/assist'
+                        : '/api/assist';
+                    
+                    const resp = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ task, payload })
+                    });
+                    
+                    const json = await resp.json();
+                    const t1 = performance.now();
+                    const ms = json.ms ?? Math.round(t1 - t0);
+                    
+                    this.addMcpLog({
+                        task,
+                        tool: json.tool || task,
+                        ms,
+                        ok: json.ok !== false,
+                        timestamp: new Date().toISOString()
+                    });
+                    
+                    if (!json.ok) {
+                        throw new Error(json.error || 'MCP call failed');
+                    }
+                    
+                    return json.data;
+                } catch (err) {
+                    const t1 = performance.now();
+                    this.addMcpLog({
+                        task,
+                        tool: task,
+                        ms: Math.round(t1 - t0),
+                        ok: false,
+                        error: err.message,
+                        timestamp: new Date().toISOString()
+                    });
+                    throw err;
+                }
+            },
+            
+            addMcpLog(entry) {
+                this.mcpLog.unshift(entry);
+                if (this.mcpLog.length > 20) this.mcpLog.pop();
+                
+                this.mcpCallCount++;
+                document.getElementById('mcpCount').textContent = this.mcpCallCount;
+                document.getElementById('mcpLastMs').textContent = entry.ms;
+                
+                this.renderMcpLog();
+            },
+            
+            renderMcpLog() {
+                const logList = document.getElementById('mcpLogList');
+                if (!logList) return;
+                
+                if (this.mcpLog.length === 0) {
+                    logList.innerHTML = '<div style="color: var(--text-secondary); padding: 20px; text-align: center;">No MCP calls yet</div>';
+                    return;
+                }
+                
+                logList.innerHTML = this.mcpLog.map(entry => `
+                    <div class="mcp-log-item ${entry.ok ? '' : 'error'}">
+                        <div class="mcp-log-header">
+                            <span class="mcp-log-tool">${entry.tool}</span>
+                            <span class="mcp-log-time">${entry.ms}ms</span>
+                        </div>
+                        <div style="font-size: 10px; color: var(--text-secondary);">
+                            ${new Date(entry.timestamp).toLocaleTimeString()}
+                            ${entry.error ? ` · ${entry.error}` : ' · Success'}
+                        </div>
+                    </div>
+                `).join('');
+            },
+            
+            async normalizeClasses() {
+                try {
+                    this.showToast('Calling MCP: Normalize Classes...');
+                    
+                    const payload = {
+                        classes: this.project.classes,
+                        sampleCount: this.project.images.reduce((sum, img) => sum + img.annotations.length, 0)
+                    };
+                    
+                    const result = await this.callMCP('normalize', payload);
+                    
+                    if (result.normalizedClasses) {
+                        const confirmed = confirm(
+                            `MCP suggests normalizing class names:\n\n${
+                                result.normalizedClasses.map(c => `${c.id}: ${c.name}`).join('\n')
+                            }\n\nApply these changes?`
+                        );
+                        
+                        if (confirmed) {
+                            result.normalizedClasses.forEach(nc => {
+                                const cls = this.project.classes.find(c => c.id === nc.id);
+                                if (cls) cls.name = nc.name;
+                            });
+                            this.saveHistory();
+                            this.updateUI();
+                            this.showToast('Classes normalized successfully');
+                        }
+                    } else {
+                        this.showToast('No normalization suggestions');
+                    }
+                } catch (err) {
+                    this.showToast(`MCP unavailable: ${err.message}`);
+                }
+            },
+            
+            async qaReview() {
+                try {
+                    const img = this.getCurrentImage();
+                    if (!img) {
+                        this.showToast('No image selected');
+                        return;
+                    }
+                    
+                    this.showToast('Calling MCP: QA Review...');
+                    
+                    // Downscale image for API
+                    const canvas = document.createElement('canvas');
+                    const maxSize = 512;
+                    const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                    canvas.width = img.width * scale;
+                    canvas.height = img.height * scale;
+                    
+                    const ctx = canvas.getContext('2d');
+                    const image = new Image();
+                    image.src = img.dataURL;
+                    
+                    await new Promise((resolve) => {
+                        image.onload = () => {
+                            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+                            resolve();
+                        };
+                    });
+                    
+                    const payload = {
+                        image: {
+                            width: img.width,
+                            height: img.height,
+                            preview: canvas.toDataURL('image/jpeg', 0.8)
+                        },
+                        annotations: img.annotations,
+                        classes: this.project.classes
+                    };
+                    
+                    const result = await this.callMCP('qa', payload);
+                    
+                    if (result.issues && result.issues.length > 0) {
+                        alert(
+                            `QA found ${result.issues.length} issue(s):\n\n${
+                                result.issues.slice(0, 5).map(i => `• ${i.type}: ${i.hint}`).join('\n')
+                            }${result.issues.length > 5 ? '\n... and more' : ''}`
+                        );
+                    } else {
+                        this.showToast('No issues found - annotations look good!');
+                    }
+                } catch (err) {
+                    this.showToast(`MCP unavailable: ${err.message}`);
+                }
+            },
+            
+            async suggestRecipe() {
+                try {
+                    this.showToast('Calling MCP: Suggest Recipe...');
+                    
+                    const payload = {
+                        imageCount: this.project.images.length,
+                        annotationCount: this.project.images.reduce((sum, img) => sum + img.annotations.length, 0),
+                        classes: this.project.classes,
+                        currentParams: this.project.augParams
+                    };
+                    
+                    const result = await this.callMCP('recipe', payload);
+                    
+                    if (result.rotation || result.brightness) {
+                        const confirmed = confirm(
+                            `MCP suggests augmentation recipe:\n\n${JSON.stringify(result, null, 2)}\n\nApply these settings?`
+                        );
+                        
+                        if (confirmed) {
+                            if (result.rotation) {
+                                const avgRotation = (result.rotation.min + result.rotation.max) / 2;
+                                this.project.augParams.rotationDeg = avgRotation;
+                                document.getElementById('rotationSlider').value = avgRotation;
+                                document.getElementById('rotationValue').textContent = `${avgRotation}°`;
+                            }
+                            
+                            if (result.brightness) {
+                                const avgBrightness = (result.brightness.min + result.brightness.max) / 2;
+                                this.project.augParams.brightness = avgBrightness;
+                                document.getElementById('brightnessSlider').value = avgBrightness * 100;
+                                document.getElementById('brightnessValue').textContent = avgBrightness.toFixed(1);
+                            }
+                            
+                            if (result.flipH !== undefined) {
+                                this.project.augParams.flipH = result.flipH;
+                                document.getElementById('flipHCheck').checked = result.flipH;
+                            }
+                            
+                            if (result.flipV !== undefined) {
+                                this.project.augParams.flipV = result.flipV;
+                                document.getElementById('flipVCheck').checked = result.flipV;
+                            }
+                            
+                            this.showToast('Recipe applied successfully');
+                        }
+                    } else {
+                        this.showToast('No recipe suggestions available');
+                    }
+                } catch (err) {
+                    this.showToast(`MCP unavailable: ${err.message}`);
+                }
+            }
+        };
+        
+        window.addEventListener('DOMContentLoaded', () => {
+            app.init();
+        });
+    </script>
+</body>
+</html>

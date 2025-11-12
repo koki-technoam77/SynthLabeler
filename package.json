@@ -1,0 +1,14 @@
+{
+  "name": "synthlabeler",
+  "version": "1.0.0",
+  "description": "Synthetic data annotation tool with MCP integration",
+  "scripts": {
+    "dev": "vercel dev",
+    "build": "vercel build",
+    "deploy": "vercel"
+  },
+  "devDependencies": {
+    "@vercel/node": "^3.0.0",
+    "typescript": "^5.0.0"
+  }
+}
